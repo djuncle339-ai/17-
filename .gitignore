@@ -1,0 +1,24 @@
+# CCS / SysConfig build outputs (regenerated from empty.syscfg & CMake)
+empty_LP_MSPM0G3507_nortos_ticlang/Debug/
+empty_LP_MSPM0G3507_nortos_ticlang/Release/
+*.o
+*.d
+*.out
+*.map
+*.hex
+*.bin
+*.elf
+*.lst
+*.obj
+
+# Logs & temporary exports
+debug.log
+*.log
+tmp/
+
+# Third-party EmberProbe auto-synced skills (keep .agents/HANDOFF.md tracked)
+.agents/skills/
+
+# OS clutter
+.DS_Store
+Thumbs.db

@@ -1,0 +1,5 @@
+{
+    "cmake.sourceDirectory": "E:/MyProject/17_zimiaoxiaoche/empty_LP_MSPM0G3507_nortos_ticlang",
+    "emberprobe.transport": "swd",
+    "emberprobe.sampleFrequencyHz": 10
+}

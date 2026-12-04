@@ -1,0 +1,188 @@
+/**
+ * These arguments were used when this file was generated. They will be automatically applied on subsequent loads
+ * via the GUI or CLI. Run CLI with '--help' for additional information on how to override these arguments.
+ */
+//@cliArgs --device "MSPM0G350X" --package "LQFP-64(PM)" --part "Default"
+//@v2CliArgs --device "MSPM0G3507" --package "LQFP-64(PM)"
+// @cliArgs --board /ti/boards/LP_MSPM0G3507 --rtos nortos
+
+/**
+ * Import the modules used in this configuration.
+ */
+const GPIO   = scripting.addModule("/ti/driverlib/GPIO", {}, false);
+const PWM    = scripting.addModule("/ti/driverlib/PWM", {}, false);
+const SYSCTL = scripting.addModule("/ti/driverlib/SYSCTL");
+const TIMER  = scripting.addModule("/ti/driverlib/TIMER", {}, false);
+const UART   = scripting.addModule("/ti/driverlib/UART", {}, false);
+
+const motorPA = GPIO.addInstance();
+const motorPB = GPIO.addInstance();
+const encoder = GPIO.addInstance();
+const linePA = GPIO.addInstance();
+const linePB = GPIO.addInstance();
+const boardGPIO = GPIO.addInstance();
+const motorPWM = PWM.addInstance();
+const ctrlTimer = TIMER.addInstance();
+const wifiUART = UART.addInstance();
+
+/**
+ * Write custom configuration values to the imported modules.
+ */
+
+const Board = scripting.addModule("/ti/driverlib/Board", {}, false);
+
+SYSCTL.forceDefaultClkConfig = true;
+SYSCTL.clockTreeEn = true;
+
+// Maximum rated CPU clock: internal 32 MHz SYSOSC -> SYSPLL -> 80 MHz MCLK.
+// Follow the SDK sysctl_mclk_syspll profile; ULPCLK is limited to 40 MHz.
+SYSCTL.validateClkStatus = true;
+system.clockTree["PLL_PDIV"].divideValue = 2;
+system.clockTree["PLL_QDIV"].multiplyValue = 10;
+system.clockTree["PLL_CLK2X_DIV"].divideValue = 4;
+system.clockTree["HSCLKMUX"].inputSelect = "HSCLKMUX_SYSPLL2X";
+system.clockTree["UDIV"].divideValue = 2;
+
+// TB6612 direction inputs. Keep both motor channels stopped on initialization.
+motorPA.$name = "GPIO_MOTOR_PA";
+motorPA.port = "PORTA";
+motorPA.associatedPins[0].$name = "BIN1";
+motorPA.associatedPins[0].pin.$assign = "PA16";
+motorPA.associatedPins[0].direction = "OUTPUT";
+motorPA.associatedPins[0].initialValue = "CLEARED";
+motorPA.associatedPins[0].internalResistor = "NONE";
+
+motorPB.$name = "GPIO_MOTOR_PB";
+motorPB.port = "PORTB";
+motorPB.associatedPins.create(3);
+motorPB.associatedPins[0].$name = "AIN1";
+motorPB.associatedPins[0].pin.$assign = "PB17";
+motorPB.associatedPins[1].$name = "AIN2";
+motorPB.associatedPins[1].pin.$assign = "PB19";
+motorPB.associatedPins[2].$name = "BIN2";
+motorPB.associatedPins[2].pin.$assign = "PB24";
+for (let pin of motorPB.associatedPins) {
+    pin.direction = "OUTPUT";
+    pin.initialValue = "CLEARED";
+    pin.internalResistor = "NONE";
+}
+
+// Encoder phase inputs: MOTOR1 (PA25/PA14) = left wheel, MOTOR2 (PA26/PA27) = right wheel.
+// Both-edge (4x quadrature) interrupts enabled on PORTA for software QDEC.
+encoder.$name = "GPIO_ENCODER";
+encoder.port = "PORTA";
+encoder.associatedPins.create(4);
+encoder.associatedPins[0].$name = "MOTOR1_A";
+encoder.associatedPins[0].pin.$assign = "PA25";
+encoder.associatedPins[1].$name = "MOTOR1_B";
+encoder.associatedPins[1].pin.$assign = "PA14";
+encoder.associatedPins[2].$name = "MOTOR2_A";
+encoder.associatedPins[2].pin.$assign = "PA26";
+encoder.associatedPins[3].$name = "MOTOR2_B";
+encoder.associatedPins[3].pin.$assign = "PA27";
+for (let pin of encoder.associatedPins) {
+    pin.direction = "INPUT";
+    pin.internalResistor = "NONE";
+    pin.interruptEn = true;
+    pin.polarity = "RISE_FALL";
+}
+
+// TIMG0 uses 40 MHz ULPCLK: 40 MHz / (1999 + 1) = 20 kHz.
+// CH0 = TB6612 A (MOTOR2); CH1 = TB6612 B (MOTOR1).
+motorPWM.$name = "PWM_MOTOR";
+motorPWM.clockSource = "BUSCLK";
+motorPWM.clockDivider = 1;
+motorPWM.clockPrescale = 1;
+motorPWM.pwmMode = "EDGE_ALIGN";
+motorPWM.timerCount = 1999;
+motorPWM.timerStartTimer = false;
+motorPWM.ccIndex = [0, 1];
+motorPWM.interrupts = [];
+motorPWM.peripheral.$assign = "TIMG0";
+motorPWM.peripheral.ccp0Pin.$assign = "PA12";
+motorPWM.peripheral.ccp1Pin.$assign = "PA13";
+
+motorPWM.PWM_CHANNEL_0.$name = "PWM_MOTOR_A";
+motorPWM.PWM_CHANNEL_0.initVal = "LOW";
+motorPWM.PWM_CHANNEL_0.invert = false;
+motorPWM.PWM_CHANNEL_0.dutyCycle = 0;
+motorPWM.PWM_CHANNEL_0.ccValue = 1999;
+motorPWM.PWM_CHANNEL_1.$name = "PWM_MOTOR_B";
+motorPWM.PWM_CHANNEL_1.initVal = "LOW";
+motorPWM.PWM_CHANNEL_1.invert = false;
+motorPWM.PWM_CHANNEL_1.dutyCycle = 0;
+motorPWM.PWM_CHANNEL_1.ccValue = 1999;
+
+// STBY is wired to +5V on the expansion board; there is no software STBY pin.
+
+// Line sensor: black = HIGH (3.21 V), white = LOW (0.13 V).
+// Facing forward from behind the car: CH1 is leftmost, CH8 is rightmost.
+linePA.$name = "GPIO_LINE_PA";
+linePA.port = "PORTA";
+linePA.associatedPins[0].$name = "CH6";
+linePA.associatedPins[0].pin.$assign = "PA30";
+linePA.associatedPins[0].direction = "INPUT";
+linePA.associatedPins[0].internalResistor = "NONE";
+linePA.associatedPins[0].invert = "DISABLE";
+linePA.associatedPins[0].interruptEn = false;
+
+linePB.$name = "GPIO_LINE_PB";
+linePB.port = "PORTB";
+linePB.associatedPins.create(7);
+linePB.associatedPins[0].$name = "CH1";
+linePB.associatedPins[0].pin.$assign = "PB14";
+linePB.associatedPins[1].$name = "CH2";
+linePB.associatedPins[1].pin.$assign = "PB11";
+linePB.associatedPins[2].$name = "CH3";
+linePB.associatedPins[2].pin.$assign = "PB10";
+linePB.associatedPins[3].$name = "CH4";
+linePB.associatedPins[3].pin.$assign = "PB1";
+linePB.associatedPins[4].$name = "CH5";
+linePB.associatedPins[4].pin.$assign = "PB0";
+linePB.associatedPins[5].$name = "CH7";
+linePB.associatedPins[5].pin.$assign = "PB18";
+linePB.associatedPins[6].$name = "CH8";
+linePB.associatedPins[6].pin.$assign = "PB25";
+for (let pin of linePB.associatedPins) {
+    pin.direction = "INPUT";
+    pin.internalResistor = "NONE";
+    pin.invert = "DISABLE";
+    pin.interruptEn = false;
+}
+
+// ESP8266-12F Wi-Fi module on expansion board UART4 connector (MCU UART3).
+// Default AT firmware baud rate is 115200. Interrupts stay disabled until UART driver code is added.
+wifiUART.$name                    = "UART_WIFI";
+wifiUART.targetBaudRate           = 115200;
+wifiUART.enableFIFO               = true;
+wifiUART.rxFifoThreshold          = "DL_UART_RX_FIFO_LEVEL_1_2_FULL";
+wifiUART.enableInternalLoopback   = false;
+wifiUART.peripheral.$assign       = "UART3";
+wifiUART.peripheral.txPin.$assign = "PB2";
+wifiUART.peripheral.rxPin.$assign = "PB3";
+
+// 10 ms periodic control timer (TIMG6).
+ctrlTimer.$name              = "TIMER_CTRL";
+ctrlTimer.timerMode          = "PERIODIC";
+ctrlTimer.timerClkSrc        = "BUSCLK";
+ctrlTimer.timerClkDiv        = 8;
+ctrlTimer.timerClkPrescale   = 100;
+ctrlTimer.timerPeriod        = "10 ms";
+ctrlTimer.timerStartTimer    = false;
+ctrlTimer.interrupts         = ["ZERO"];
+ctrlTimer.peripheral.$assign = "TIMG6";
+
+// On-board user key (PB21, active-low) and user LED (PB22, active-high).
+boardGPIO.$name = "GPIO_BOARD";
+boardGPIO.port = "PORTB";
+boardGPIO.associatedPins.create(2);
+boardGPIO.associatedPins[0].$name = "KEY";
+boardGPIO.associatedPins[0].pin.$assign = "PB21";
+boardGPIO.associatedPins[0].direction = "INPUT";
+boardGPIO.associatedPins[0].internalResistor = "PULL_UP";
+boardGPIO.associatedPins[0].interruptEn = false;
+boardGPIO.associatedPins[1].$name = "LED";
+boardGPIO.associatedPins[1].pin.$assign = "PB22";
+boardGPIO.associatedPins[1].direction = "OUTPUT";
+boardGPIO.associatedPins[1].initialValue = "CLEARED";
+boardGPIO.associatedPins[1].internalResistor = "NONE";

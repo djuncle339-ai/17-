@@ -1,0 +1,21 @@
+{
+    "configurations": [
+        {
+            "name": "MSPM0G3507-CCS",
+            "includePath": [
+                "${workspaceFolder}/empty_LP_MSPM0G3507_nortos_ticlang",
+                "${workspaceFolder}/empty_LP_MSPM0G3507_nortos_ticlang/Debug",
+                "C:/TI/mspm0_sdk_2_11_00_07/source",
+                "C:/TI/mspm0_sdk_2_11_00_07/source/third_party/CMSIS/Core/Include"
+            ],
+            "defines": [
+                "__MSPM0G3507__",
+                "__USE_SYSCONFIG__"
+            ],
+            "compilerPath": "C:/TI/ti_cgt_arm_llvm_4.0.2.LTS/bin/tiarmclang.exe",
+            "cStandard": "c99",
+            "intelliSenseMode": "windows-clang-arm"
+        }
+    ],
+    "version": 4
+}
